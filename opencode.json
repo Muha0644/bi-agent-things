@@ -1,0 +1,23 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "supabase-postgres": {
+      "type": "local",
+      "enabled": true,
+      "command": ["npx", "-y", "github:sarmadparvez/postgresql-mcp", "postgresql://postgres.esiechsucpvwfrornaox:plsdonthack@aws-1-eu-central-2.pooler.supabase.com:5432/postgres"],
+      "env": {
+        "SUPABASE_DB_STRING": "${SUPABASE_DB_STRING}"
+      }
+    },
+    "superset-mcp": {
+      "type": "local",
+      "enabled": true,
+      "command": ["npx", "-y", "superset-mcp"],
+      "environment": {
+        "SUPERSET_BASE_URL": "http://superset.nasrin.duckdns.org",
+        "SUPERSET_USERNAME": "admin",
+        "SUPERSET_PASSWORD": "admin"
+      }
+    }
+  }
+}

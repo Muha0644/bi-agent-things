@@ -1,0 +1,114 @@
+Executive BI Dashboard — Superset Reference
+============================================
+
+Dashboard URL: /superset/dashboard/1/
+Title: Executive BI Dashboard
+
+---
+
+DATA SOURCE
+-----------
+Supabase PostgreSQL database. Star schema:
+
+  fact_sales     (536,639 rows) — sale_id, invoice_id, product_id, customer_id, country_id, quantity, unit_price, line_total
+  dim_date       (305 rows)     — Dec 2010–Dec 2011, date_id, full_date, year, quarter, month, weekday, is_weekend
+  dim_invoice    (25,900 rows)  — invoice_id, invoice_no, is_credit_note, date_id
+  dim_product    (4,070 rows)   — product_id, stock_code, description
+  dim_customer   (4,372 rows)   — customer_id, customer_no
+  dim_country    (38 rows)      — country_id, country_name
+
+Key stats:
+  Total revenue: ~$9.7M
+  Gross revenue: ~$10.6M
+  Credit notes:  ~-$894K (~8.4%)
+  Orders:        25,900
+  Customers:     4,372
+  UK = 84% of revenue
+
+---
+
+SUPERSET DATASETS (via PostgreSQL DB ID: 1)
+--------------------------------------------
+1  vw_sales       (virtual dataset, star schema join)
+2  dim_date       (physical)
+3  dim_country    (physical)
+4  dim_product    (physical)
+
+vw_sales SQL:
+  SELECT fs.*, i.invoice_no, i.is_credit_note, d.full_date, d.year, d.quarter, d.month, d.weekday, d.is_weekend,
+         p.stock_code, p.description, cu.customer_no, co.country_name
+  FROM fact_sales fs
+  JOIN dim_invoice i   ON fs.invoice_id = i.invoice_id
+  JOIN dim_date d      ON i.date_id = d.date_id
+  JOIN dim_product p   ON fs.product_id = p.product_id
+  LEFT JOIN dim_customer cu ON fs.customer_id = cu.customer_id
+  JOIN dim_country co  ON fs.country_id = co.country_id
+
+---
+
+CHART INVENTORY (11 charts, all use dataset 1 "vw_sales")
+----------------------------------------------------------
+
+  ID  | Name                       | Viz Type              | Notes
+  ----|----------------------------|-----------------------|------------------------------
+  1   | Monthly Revenue Trend      | echarts_timeseries_line | x_axis=full_date, time_grain=P1M, area=true, metric=SUM(line_total), seriesType=line
+  2   | Revenue by Country         | sunburst_v2            | columns=country_name, metric=SUM(line_total), sort_by_metric=true
+  3   | Top 10 Products            | treemap_v2             | groupby=description, metric=SUM(line_total), row_limit=10
+  4   | Credit Note Impact         | table                  | 4 SQL metrics: Net Revenue, Credit Note Value, Credit Note Rate%, Credit Notes count
+  5   | Revenue by Weekday         | radar                  | groupby=weekday, metric=SUM(line_total), is_circle=true
+  7   | Quarterly Revenue          | echarts_timeseries_line | x_axis=full_date, time_grain=P3M, seriesType=bar
+  8   | Total Revenue              | big_number_total       | metric=SUM(line_total) SQL, header_font=0.4, subtitle_font=0.15
+  9   | Total Orders               | big_number_total       | metric=COUNT(DISTINCT invoice_no) SQL
+  10  | Total Customers            | big_number_total       | metric=COUNT(DISTINCT customer_no) SQL
+  11  | Avg Order Value            | big_number_total       | metric=SUM(line_total)/COUNT(DISTINCT invoice_no) SQL, y_axis=$,.0f
+  12  | Return Rate                | big_number_total       | metric=credit_note_rate SQL, y_axis=.1f
+
+Note: Chart ID 6 was deleted (replaced by split KPIs).
+
+---
+
+DASHBOARD LAYOUT (4 rows, 12-column grid)
+------------------------------------------
+
+Row 0 (height 18):
+  [Total Revenue 3w] [Total Orders 3w] [Customers 2w] [Avg Order 2w] [Return% 2w]
+
+Row 1 (height 45):
+  [Monthly Revenue Trend 8w] [Credit Note Impact 4w]
+
+Row 2 (height 40):
+  [Revenue by Country sunburst 6w] [Quarterly Revenue bars 6w]
+
+Row 3 (height 40):
+  [Top 10 Products treemap 6w] [Revenue by Weekday radar 6w]
+
+---
+
+NATIVE FILTERS
+--------------
+  Date Range  (filter_time): targets dataset 1, column full_date, applies to all 11 charts
+  Country     (filter_select): targets dataset 3, column country_name, multi-select, applies to all 11 charts
+
+---
+
+VIZ TYPE CONSTRAINTS (learned)
+-------------------------------
+  - 'bar' / 'line' / 'area' (NVD3 legacy): NOT registered in this Superset
+  - echarts_timeseries_bar / echarts_timeseries_line: REQUIRE a datetime x_axis
+  - For categorical bar-like charts: use treemap_v2, sunburst_v2, or radar
+  - 'big_number': NOT in MCP enum but 'big_number_total' IS available
+  - 'world_map' / 'deck_geojson': NOT registered (no map viz types available)
+  - 'pie': works fine, supports donut mode
+  - 'table': universal fallback, works with any data
+  - Update chart via MCP resets chart name to 'undefined' — restore with another call
+
+SQL EXPRESSION METRIC EXAMPLES
+-------------------------------
+  Total Revenue:   ROUND(SUM(line_total),0)
+  Total Orders:    COUNT(DISTINCT invoice_no)
+  Total Customers: COUNT(DISTINCT customer_no)
+  Avg Order Value: ROUND(SUM(line_total) / NULLIF(COUNT(DISTINCT invoice_no),0),0)
+  Return Rate %:   ROUND(SUM(CASE WHEN is_credit_note THEN ABS(line_total) ELSE 0 END) * 100.0 / NULLIF(SUM(CASE WHEN NOT is_credit_note THEN line_total ELSE 0 END),0),1)
+  Net Revenue:     SUM(line_total)
+  Credit Value:    SUM(CASE WHEN is_credit_note THEN ABS(line_total) ELSE 0 END)
+  Credit Count:    COUNT(DISTINCT CASE WHEN is_credit_note THEN invoice_no END)
